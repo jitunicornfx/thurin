@@ -154,8 +154,10 @@ Notes for Windows:
 - `npx`, `uvx` and similar commands are usually `.cmd` files. thurin finds them through `PATH`/`PATHEXT`
   without searching the current directory. It refuses to pass arguments containing cmd.exe metacharacters
   (`& | < > ^ % "`) to `.bat`/`.cmd` targets.
-- Microsoft Store installs of Claude Desktop keep their config under
-  `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude\`. thurin finds it automatically.
+- Besides `%APPDATA%\Claude\`, thurin automatically finds Claude Desktop configs in
+  `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude\` (Microsoft Store installs) and
+  `%LOCALAPPDATA%\Claude-Data\claude_*\` (one folder per install). Every config it finds is migrated and
+  inspected.
 - thurin puts itself in a Job Object, so the server is killed even if thurin itself is terminated abruptly.
 
 ### macOS (zsh)

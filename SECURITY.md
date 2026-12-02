@@ -27,7 +27,7 @@ Only the latest release receives security fixes.
 | Resource | Access | When |
 |---|---|---|
 | `~/.claude.json` (or `$CLAUDE_CONFIG_DIR/.claude.json`) | read; **rewritten** | read by `migrate-secrets`, `inspect`, `delete`; rewritten only by `migrate-secrets` after you confirm |
-| `claude_desktop_config.json` (`%APPDATA%\Claude\`, the MSIX package folder, `~/Library/Application Support/Claude/`, `~/.config/Claude/`) | read; **rewritten** | as above |
+| `claude_desktop_config.json` (`%APPDATA%\Claude\`, the MSIX package folder, `%LOCALAPPDATA%\Claude-Data\claude_*\`, `~/Library/Application Support/Claude/`, `~/.config/Claude/`) | read; **rewritten** | as above |
 | OS Credential Manager items in the `thurin` namespace (Windows target `thurin:<name>`, Keychain / Secret Service service `thurin`) | create, read, update, delete | `migrate-secrets`, `add`, `set`, `delete` write; `launch`, `headers`, `inspect` read |
 | `~/.thurin/backups/thurin.<timestamp>.json` | created (owner-only) | `migrate-secrets`; **contains the original plaintext secrets** until you delete it |
 | `~/.thurin/update-check.json` | read / written | release check cache (timestamp and latest version only) |
