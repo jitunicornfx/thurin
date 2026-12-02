@@ -35,6 +35,14 @@ class ConfigLocator(private val ctx: ThurinContext) {
                     .sorted()
                     .forEach { add(it.resolve("LocalCache/Roaming/Claude/claude_desktop_config.json")) }
             }
+            // Newer Claude Desktop builds keep per-install data in %LOCALAPPDATA%\Claude-Data\claude_<id>\.
+            val claudeData = localAppData.resolve("Claude-Data")
+            if (claudeData.isDirectory()) {
+                runCatching { claudeData.listDirectoryEntries("claude_*") }.getOrDefault(emptyList())
+                    .filter { it.isDirectory() }
+                    .sorted()
+                    .forEach { add(it.resolve("claude_desktop_config.json")) }
+            }
         }
         Os.MAC -> listOf(ctx.home.resolve("Library/Application Support/Claude/claude_desktop_config.json"))
         else -> {

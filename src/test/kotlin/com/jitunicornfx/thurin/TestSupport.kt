@@ -74,8 +74,9 @@ fun testContext(
     self: Path? = null,
     childRunner: ChildProcessRunner = ChildProcessRunner(),
     storeProvider: (() -> CredentialStore)? = null,
+    os: Os = Os.current(),
 ) = ThurinContext(
-    os = Os.current(),
+    os = os,
     env = env,
     home = home,
     cwd = home,
