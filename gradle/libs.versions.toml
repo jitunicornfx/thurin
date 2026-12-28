@@ -1,5 +1,6 @@
 [versions]
-kotlin = "2.5.0"
+# CodeQL refuses Kotlin 2.4.30 and later; raise this with the ignore rule in .github/dependabot.yml.
+kotlin = "2.4.21"
 clikt = "5.2.1"
 kotlinx-serialization = "1.13.0"
 kotest = "6.3.0"
