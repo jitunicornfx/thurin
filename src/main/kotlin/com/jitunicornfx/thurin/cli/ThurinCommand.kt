@@ -14,6 +14,7 @@ import com.jitunicornfx.thurin.update.UpdateChecker
 /** Builds the full command tree. */
 fun thurinCli(ctx: ThurinContext): CliktCommand = ThurinCommand(ctx).subcommands(
     MigrateSecretsCommand(ctx),
+    RestoreCommand(ctx),
     LaunchCommand(ctx),
     HeadersCommand(ctx),
     InspectCommand(ctx),
@@ -33,7 +34,7 @@ class ThurinCommand(private val ctx: ThurinContext) : CliktCommand(name = "thuri
         versionOption(BuildInfo.VERSION)
         context {
             // `@file` expansion would rewrite wrapped server args such as `@modelcontextprotocol/server-x`.
-            expandArgumentFiles = false
+            readArgumentFile = null
         }
     }
 
@@ -52,6 +53,6 @@ class ThurinCommand(private val ctx: ThurinContext) : CliktCommand(name = "thuri
 
     companion object {
         /** `launch` and `headers` run under Claude and must stay silent and offline. */
-        val INTERACTIVE_COMMANDS = setOf("migrate-secrets", "inspect", "add", "set", "delete")
+        val INTERACTIVE_COMMANDS = setOf("migrate-secrets", "restore", "inspect", "add", "set", "delete")
     }
 }

@@ -2,6 +2,7 @@ package com.jitunicornfx.thurin.migrate
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -19,8 +20,17 @@ object McpEntry {
 
     fun command(entry: JsonObject): String? = entry["command"].str()
 
+    fun url(entry: JsonObject): String? = entry["url"].str()
+
+    /** Arguments as text: an unquoted number or boolean becomes what the server would receive. */
     fun args(entry: JsonObject): List<String> =
-        (entry["args"] as? JsonArray)?.mapNotNull { it.str() } ?: emptyList()
+        (entry["args"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList()
+
+    /** False when [args] would lose something, such as a null or a nested list. */
+    fun hasPlainArgs(entry: JsonObject): Boolean {
+        val args = entry["args"] ?: return true
+        return args is JsonArray && args.all { it is JsonPrimitive && it !is JsonNull }
+    }
 
     /** String-valued members of [key] (`env` or `headers`), in file order. */
     fun stringMap(entry: JsonObject, key: String): Map<String, String> =

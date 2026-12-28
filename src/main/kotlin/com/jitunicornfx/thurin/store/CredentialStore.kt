@@ -1,5 +1,7 @@
 package com.jitunicornfx.thurin.store
 
+import com.jitunicornfx.thurin.ThurinException
+
 /**
  * A secret store backed by the OS Credential Manager. Every item lives in the `thurin`
  * namespace (service / target prefix), so thurin can never read other applications' secrets.
@@ -27,9 +29,16 @@ interface CredentialStore {
     }
 }
 
-internal fun requireSecretSize(secret: String) {
+/** Why [secret] can't be stored, or null. */
+internal fun secretSizeProblem(secret: String): String? {
     val size = secret.toByteArray(Charsets.UTF_8).size
-    require(size in 1..CredentialStore.MAX_SECRET_BYTES) {
-        "secret must be between 1 and ${CredentialStore.MAX_SECRET_BYTES} bytes (got $size)"
+    return if (size in 1..CredentialStore.MAX_SECRET_BYTES) {
+        null
+    } else {
+        "a secret must be between 1 and ${CredentialStore.MAX_SECRET_BYTES} bytes (this one is $size)"
     }
+}
+
+internal fun requireSecretSize(secret: String) {
+    secretSizeProblem(secret)?.let { throw ThurinException(it) }
 }

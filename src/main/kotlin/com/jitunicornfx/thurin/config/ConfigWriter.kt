@@ -4,6 +4,7 @@ import com.jitunicornfx.thurin.ConfigChangedException
 import com.jitunicornfx.thurin.ThurinException
 import com.jitunicornfx.thurin.util.FilePerms
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
@@ -12,6 +13,10 @@ import java.nio.file.StandardCopyOption
 import java.time.Clock
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.io.path.isDirectory
+import kotlin.io.path.isRegularFile
+import kotlin.io.path.listDirectoryEntries
+import kotlin.io.path.name
 
 /** Writes config files atomically and refuses to clobber concurrent edits. */
 object AtomicConfigWriter {
@@ -61,8 +66,8 @@ class BackupWriter(private val backupsDir: Path, private val clock: Clock) {
         FilePerms.createOwnerOnlyFile(file)
         val content = JsonObject(
             linkedMapOf(
-                "createdBy" to kotlinx.serialization.json.JsonPrimitive("thurin migrate-secrets"),
-                "createdAt" to kotlinx.serialization.json.JsonPrimitive(clock.instant().toString()),
+                "createdBy" to JsonPrimitive("thurin migrate-secrets"),
+                "createdAt" to JsonPrimitive(clock.instant().toString()),
                 "files" to JsonObject(configs.associate { it.path.toString() to it.root }),
             ),
         )
@@ -72,6 +77,11 @@ class BackupWriter(private val backupsDir: Path, private val clock: Clock) {
 
     companion object {
         private val STAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
-        val FILE_PATTERN = Regex("""^thurin\.\d{8}-\d{6}(-\d+)?\.json$""")
+        private val FILE_PATTERN = Regex("""^thurin\.\d{8}-\d{6}(-\d+)?\.json$""")
+
+        /** Backups in [backupsDir], oldest first. */
+        fun list(backupsDir: Path): List<Path> =
+            if (!backupsDir.isDirectory()) emptyList()
+            else backupsDir.listDirectoryEntries().filter { it.isRegularFile() && FILE_PATTERN.matches(it.name) }.sorted()
     }
 }

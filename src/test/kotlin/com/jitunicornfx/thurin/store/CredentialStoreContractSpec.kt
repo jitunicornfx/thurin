@@ -2,6 +2,7 @@ package com.jitunicornfx.thurin.store
 
 import com.jitunicornfx.thurin.InMemoryCredentialStore
 import com.jitunicornfx.thurin.Os
+import com.jitunicornfx.thurin.ThurinException
 import com.jitunicornfx.thurin.secrets.CredentialNames
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
@@ -41,7 +42,7 @@ class CredentialStoreContractSpec : FunSpec({
 
             test("oversized secrets are rejected").config(enabled = label == "os") {
                 val store = factory()
-                shouldThrow<IllegalArgumentException> {
+                shouldThrow<ThurinException> {
                     store.put(CredentialNames.generate("thurin-contract-test"), "x".repeat(CredentialStore.MAX_SECRET_BYTES + 1))
                 }
             }

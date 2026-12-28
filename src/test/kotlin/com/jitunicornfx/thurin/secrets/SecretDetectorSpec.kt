@@ -39,6 +39,16 @@ class SecretDetectorSpec : FunSpec({
         SecretDetector.secretLookingArgs(listOf("--token", "\${TOKEN}")) shouldBe emptyList()
     }
 
+    test("secrets embedded in arguments are reported by name only") {
+        fun found(vararg args: String) = SecretDetector.secretLookingArgs(args.toList())
+        found("--header", "Authorization: Bearer abc") shouldBe listOf("Authorization")
+        found("--header=Authorization: Bearer abc") shouldBe listOf("Authorization")
+        found("run", "-e", "API_KEY=abc", "--env=DB_PASSWORD=x", "img") shouldBe listOf("API_KEY", "DB_PASSWORD")
+        found("https://h/mcp?tavilyApiKey=abc&api-version=2&project_id=7#key=x") shouldBe listOf("tavilyApiKey")
+        found("--url=postgres://user:pw@db/x") shouldBe listOf("URL password")
+        found("--header", "Authorization:\${AUTH}", "-e", "API_KEY", "https://user@h:8080/p", "C:\\keys\\x.jar", "--port", "80") shouldBe emptyList()
+    }
+
     test("names built only from non-keyword words are never sensitive") {
         val words = Arb.element("REGION", "URL", "HOST", "PORT", "MODE", "LEVEL", "INSIGHTIDR", "WIDTH", "NAME", "TIMEOUT", "Debug")
         checkAll(Arb.list(words, 1..5)) { parts ->

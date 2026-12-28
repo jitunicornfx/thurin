@@ -52,11 +52,12 @@ class LaunchCommand(private val ctx: ThurinContext) : CliktCommand(name = "launc
         val windows = ctx.os == Os.WINDOWS
         val exe = CommandResolver(ctx.env, windows, ctx.cwd).resolveOrNull(command.first())
             ?: throw ThurinException("command not found: ${command.first()}", ExitCodes.COMMAND_NOT_FOUND)
-        val args = command.drop(1)
-        if (windows && CommandResolver.isBatchFile(exe)) EnvPolicy.checkBatchArgs(args)
+        val args = command.drop(1).let { if (windows && CommandResolver.isBatchFile(exe)) EnvPolicy.quoteBatchArgs(it) else it }
 
         val secrets = if (pairs.isEmpty()) emptyMap() else pairs.associate { (variable, cred) ->
-            variable to (ctx.store.get(cred) ?: throw CredentialNotFoundException(cred))
+            val secret = ctx.store.get(cred) ?: throw CredentialNotFoundException(cred)
+            if (secret.contains('\u0000')) throw ThurinException("credential $cred contains a NUL character and can't be an environment variable")
+            variable to secret
         }
 
         val code = ctx.childRunner.run(listOf(exe.toString()) + args, secrets)

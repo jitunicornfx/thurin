@@ -26,10 +26,10 @@ Only the latest release receives security fixes.
 
 | Resource | Access | When |
 |---|---|---|
-| `~/.claude.json` (or `$CLAUDE_CONFIG_DIR/.claude.json`) | read; **rewritten** | read by `migrate-secrets`, `inspect`, `delete`; rewritten only by `migrate-secrets` after you confirm |
+| `~/.claude.json` (or `$CLAUDE_CONFIG_DIR/.claude.json`) | read; **rewritten** | read by `migrate-secrets`, `inspect`, `delete`; rewritten only by `migrate-secrets` and `restore` after you confirm |
 | `claude_desktop_config.json` (`%APPDATA%\Claude\`, the MSIX package folder, `%LOCALAPPDATA%\Claude-Data\claude_*\`, `~/Library/Application Support/Claude/`, `~/.config/Claude/`) | read; **rewritten** | as above |
 | OS Credential Manager items in the `thurin` namespace (Windows target `thurin:<name>`, Keychain / Secret Service service `thurin`) | create, read, update, delete | `migrate-secrets`, `add`, `set`, `delete` write; `launch`, `headers`, `inspect` read |
-| `~/.thurin/backups/thurin.<timestamp>.json` | created (owner-only) | `migrate-secrets`; **contains the original plaintext secrets** until you delete it |
+| `~/.thurin/backups/thurin.<timestamp>.json` | created (owner-only) | `migrate-secrets`, read by `restore`; **contains the original plaintext secrets** until you delete it |
 | `~/.thurin/update-check.json` | read / written | release check cache (timestamp and latest version only) |
 | `https://api.github.com/repos/jitunicornfx/thurin/releases/latest` | HTTPS GET | at most once a day, by interactive commands only; sends only a `thurin/<version>` User-Agent. Disable with `--no-update-check` or `THURIN_NO_UPDATE_CHECK=1` |
 | The wrapped MCP server process | started, receives secrets in its environment, stopped | `launch` |
@@ -68,8 +68,11 @@ outside its own namespace, and its credential name validation stops it from bein
 - Secrets reach servers only through environment variables, never argv. Values are never printed.
 - Servers start without a shell, from an absolute path. The current directory and relative `PATH` entries
   are never searched, and only `.com/.exe/.bat/.cmd` are considered on Windows.
-- `.bat`/`.cmd` targets get no arguments containing cmd.exe metacharacters.
-- Loader and interpreter control variables (`PATH`, `LD_*`, `DYLD_*`, `NODE_OPTIONS`, `JAVA_TOOL_OPTIONS`,
+- For `.bat`/`.cmd` targets, arguments containing `& | < > ^` are quoted, and arguments containing `%`, `"` or
+  a line break are refused.
+- `migrate-secrets` writes nothing `launch` or `headers` would refuse, and nothing a shell could interpret
+  goes into a `headersHelper` command.
+- Loader and interpreter control variables (`PATH`, `LD_PRELOAD`, `DYLD_*`, `NODE_OPTIONS`, `JAVA_TOOL_OPTIONS`,
   `PYTHONPATH`, …) can't be set from a credential.
 - Credential names must match `<mcp-name>-<uuid>`, and HTTP header names must be valid tokens. Header
   values with CR/LF are refused.
@@ -81,4 +84,5 @@ outside its own namespace, and its credential name validation stops it from bein
 - On Windows, a Job Object with kill-on-close ensures servers don't outlive thurin. Elsewhere, shutdown
   hooks stop the server gently, then forcibly after 5 seconds.
 - Release-check output is limited to strict semantic-version tags and a fixed URL.
-- CI actions are pinned to commit SHAs, and release binaries ship with SHA-256 checksums.
+- CI actions are pinned to commit SHAs and the Gradle download to its checksum. Release binaries ship with
+  SHA-256 checksums and signed build provenance.

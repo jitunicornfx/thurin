@@ -8,13 +8,17 @@ import com.github.ajalt.clikt.parameters.options.flag
 import com.github.ajalt.clikt.parameters.options.multiple
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.types.path
+import com.jitunicornfx.thurin.Os
 import com.jitunicornfx.thurin.ThurinContext
 import com.jitunicornfx.thurin.ThurinException
 import com.jitunicornfx.thurin.config.BackupWriter
+import com.jitunicornfx.thurin.launch.CommandResolver
+import com.jitunicornfx.thurin.migrate.EntryKind
 import com.jitunicornfx.thurin.migrate.MigrationExecutor
 import com.jitunicornfx.thurin.migrate.MigrationPlan
 import com.jitunicornfx.thurin.migrate.MigrationPlanner
 import com.jitunicornfx.thurin.migrate.MigrationResult
+import com.jitunicornfx.thurin.migrate.Wrapper
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -43,7 +47,8 @@ class MigrateSecretsCommand(private val ctx: ThurinContext) : CliktCommand(name 
         echo("Scanning:")
         files.forEach { echo("  [${it.kind.label}] ${it.path}") }
 
-        val plan = MigrationPlanner(excludes.toSet()).plan(files)
+        val resolver = CommandResolver(ctx.env, ctx.os == Os.WINDOWS, ctx.cwd)
+        val plan = MigrationPlanner(excludes.toSet(), resolver::launchProblem).plan(files)
         plan.warnings.forEach { echo("warning: $it", err = true) }
         if (plan.isEmpty) {
             echo("No plaintext credentials to migrate.")
@@ -57,6 +62,9 @@ class MigrateSecretsCommand(private val ctx: ThurinContext) : CliktCommand(name 
         }
 
         val exe = resolveThurinPath()
+        if (plan.entries.any { it.kind == EntryKind.HTTP } && !Wrapper.isQuotable(exe.toString().replace('\\', '/'))) {
+            throw ThurinException("$exe has characters that aren't safe in a headersHelper command; move thurin to a simpler path")
+        }
         echo("Quit Claude Code and Claude Desktop first: they rewrite these files while running.", err = true)
         val executor = MigrationExecutor(ctx.store, ctx.console, BackupWriter(ctx.backupsDir, ctx.clock), exe.toString()) { echo(it) }
         when (val result = executor.execute(plan, yes)) {

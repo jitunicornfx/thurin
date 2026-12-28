@@ -2,15 +2,24 @@ package com.jitunicornfx.thurin.store
 
 import com.jitunicornfx.thurin.ThurinException
 import com.jitunicornfx.thurin.launch.CommandResolver
+import java.io.IOException
+import java.io.InputStream
 import java.nio.file.Path
+import java.util.concurrent.Future
+import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlin.io.path.Path
 
 /**
  * freedesktop Secret Service (GNOME Keyring, or KDE Wallet 5.97+ which implements the same
  * D-Bus API) through libsecret's `secret-tool`. Secrets travel over stdin/stdout, never argv.
  */
-class LinuxSecretServiceStore internal constructor(private val secretTool: Path) : CredentialStore {
+class LinuxSecretServiceStore internal constructor(
+    private val secretTool: Path,
+    /** Long enough for someone to answer the keyring's unlock prompt. */
+    private val timeoutMillis: Long = 120_000,
+) : CredentialStore {
     override val description = "Secret Service (GNOME Keyring / KDE Wallet)"
 
     private class Result(val exit: Int, val stdout: ByteArray, val stderr: String)
@@ -18,18 +27,27 @@ class LinuxSecretServiceStore internal constructor(private val secretTool: Path)
     private fun run(vararg args: String, input: ByteArray? = null): Result {
         val process = ProcessBuilder(listOf(secretTool.toString()) + args).start()
         try {
-            process.outputStream.use { out -> input?.let { out.write(it) } }
-            val stdout = process.inputStream.readAllBytes()
-            val stderr = process.errorStream.readAllBytes().toString(Charsets.UTF_8)
-            if (!process.waitFor(30, TimeUnit.SECONDS)) {
+            // Read on other threads: a hung secret-tool keeps its output open, so reading here
+            // would block forever and the timeout would never apply.
+            val stdout = readAsync(process.inputStream)
+            val stderr = readAsync(process.errorStream)
+            try {
+                process.outputStream.use { out -> input?.let { out.write(it) } }
+            } catch (_: IOException) {
+                // It exited without reading; the exit code and stderr say why.
+            }
+            if (!process.waitFor(timeoutMillis, TimeUnit.MILLISECONDS)) {
                 process.destroyForcibly()
                 throw ThurinException("secret-tool timed out")
             }
-            return Result(process.exitValue(), stdout, stderr.trim())
+            return Result(process.exitValue(), stdout.get(), stderr.get().toString(Charsets.UTF_8).trim())
         } finally {
             input?.fill(0)
         }
     }
+
+    private fun readAsync(stream: InputStream): Future<ByteArray> =
+        FutureTask { stream.readAllBytes() }.also { thread(isDaemon = true, name = "thurin-secret-tool") { it.run() } }
 
     private fun attrs(name: String) = arrayOf("service", CredentialStore.NAMESPACE, "account", name)
 

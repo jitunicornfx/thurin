@@ -20,7 +20,8 @@ If no Credential Manager is available, thurin stops with an error (exit code 3).
 1. Download the binary for your OS from the
    [latest release](https://github.com/jitunicornfx/thurin/releases/latest), check it against `SHA256SUMS`,
    and put it somewhere permanent, such as `C:\Tools\thurin\thurin.exe` or `/usr/local/bin/thurin`.
-   The migrated configs point at this absolute path.
+   The migrated configs point at this absolute path. Releases after 0.1.1 are also signed with build
+   provenance: `gh attestation verify thurin-windows-x64.exe --repo jitunicornfx/thurin`.
 2. Quit Claude Code and Claude Desktop, because they rewrite their config files while running.
 3. Preview what would move:
    ```
@@ -30,7 +31,8 @@ If no Credential Manager is available, thurin stops with an error (exit code 3).
    ```
    thurin migrate-secrets
    ```
-5. Start Claude again and check your MCP servers work.
+5. Start Claude again and check your MCP servers work. If they don't, `thurin restore` puts the original
+   entries back.
 6. Delete the backup in `~/.thurin/backups/` (it contains the old plaintext secrets), then confirm everything
    is clean:
    ```
@@ -42,9 +44,10 @@ If no Credential Manager is available, thurin stops with an error (exit code 3).
 | Command | Summary |
 |---|---|
 | `thurin migrate-secrets [--dry-run] [--yes] [--exclude [SERVER:]VAR]... [--thurin-path PATH]` | Finds credential-like `env` / `headers` values in `mcpServers` (top level and per-project in `.claude.json`, plus `claude_desktop_config.json`). Stores each one in the Credential Manager, reads it back to verify it, asks for confirmation, writes a backup to `~/.thurin/backups/thurin.<timestamp>.json`, and then rewrites the entries. `--dry-run` only reports. |
+| `thurin restore [BACKUP] [--dry-run] [--yes]` | Undoes a migration: puts the original entries from a backup (the newest by default) back, with their plaintext secrets. Only entries thurin wraps now are replaced; the rest of the config stays as it is. |
 | `thurin launch [--unhide VAR=CREDENTIAL]... -- COMMAND [ARGS]...` | Starts an MCP server with `VAR` set to the stored credential. Writes nothing to stdout, stops the server when it is stopped itself, and returns the server's exit code. |
 | `thurin headers --header "NAME=TEMPLATE"...` | Prints a JSON object of HTTP headers for Claude Code's `headersHelper`. `{{credential-name}}` in a template is replaced by the stored secret. |
-| `thurin inspect` | Reports plaintext credentials that thurin doesn't wrap, thurin entries whose credential is missing or malformed, secrets passed as command-line arguments, and leftover migration backups. Exits 1 if it finds anything. |
+| `thurin inspect` | Reports plaintext credentials that thurin doesn't wrap, thurin entries whose credential is missing or malformed, secrets in command-line arguments or URLs, and leftover migration backups. Exits 1 if it finds anything. |
 | `thurin add <mcp-name> [credential] [--stdin]` | Stores a new credential and prints its generated name, for example `insightidr-3f0c…`. |
 | `thurin set <credential-name> [credential] [--stdin]` | Replaces the secret stored under an existing name. |
 | `thurin delete <credential-name> [--yes]` | Deletes a credential, after warning if a config still references it. |
@@ -65,12 +68,18 @@ Variable and header names are split into words (on `_`, `-`, `.` and camelCase).
 credential when any word is one of API, KEY, APIKEY, PASSWORD, PASSWD, PWD, PASS, SECRET, ID, TOKEN,
 DATABASE, AUTH, AUTHORIZATION, CREDENTIAL(S), COOKIE, PAT or BEARER, or ends in TOKEN, SECRET, PASSWORD,
 APIKEY, ACCESSKEY or SECRETKEY. Whole words matter: `CLIENT_ID` matches, but `INSIGHTIDR_REGION` doesn't.
-Empty values, `${VAR}` references and existing `{{…}}` placeholders are skipped. Use `--exclude` for false
-positives, for example `--exclude DATABASE_NAME` or `--exclude myserver:DB_ID`.
+Empty values, values containing a `${VAR}` reference (such as `Bearer ${TOKEN}`, which Claude fills in) and
+existing `{{…}}` placeholders are skipped. Use `--exclude` for false positives, for example
+`--exclude DATABASE_NAME` or `--exclude myserver:DB_ID`.
+
+Some credentials are found but left in place, with a warning, because the server would stop working:
+- values over 2560 bytes, and header values containing a line break;
+- variables `launch` refuses to set, and header names that aren't plain letters, digits, `-` or `_`;
+- on Windows, servers started through a `.bat`/`.cmd` file with `%` or `"` in their arguments.
 
 ### Release notifications
 
-`migrate-secrets`, `inspect`, `add`, `set` and `delete` check
+`migrate-secrets`, `restore`, `inspect`, `add`, `set` and `delete` check
 `https://api.github.com/repos/jitunicornfx/thurin/releases/latest` at most once every 24 hours (cached in
 `~/.thurin/update-check.json`). When a newer release exists they print a one-line notice to stderr.
 `launch` and `headers` never check: they run under Claude and must stay fast, offline and silent.
@@ -152,8 +161,8 @@ C:\Tools\thurin\thurin.exe delete github-5b2e…
 
 Notes for Windows:
 - `npx`, `uvx` and similar commands are usually `.cmd` files. thurin finds them through `PATH`/`PATHEXT`
-  without searching the current directory. It refuses to pass arguments containing cmd.exe metacharacters
-  (`& | < > ^ % "`) to `.bat`/`.cmd` targets.
+  without searching the current directory. For `.bat`/`.cmd` targets it quotes arguments containing
+  `& | < > ^`, and refuses arguments containing `%`, `"` or a line break, which quoting can't make safe.
 - Besides `%APPDATA%\Claude\`, thurin automatically finds Claude Desktop configs in
   `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude\` (Microsoft Store installs) and
   `%LOCALAPPDATA%\Claude-Data\claude_*\` (one folder per install). Every config it finds is migrated and
@@ -208,8 +217,9 @@ config files only hold credential *names*.
   credentials, not values.
 - `launch` runs the server **without a shell**. The command is resolved to an absolute path. Empty or relative
   `PATH` entries and the current directory are never searched. Option parsing stops at the server command.
-- `launch` refuses to set variables that change how programs load code (`PATH`, `LD_*`, `DYLD_*`,
-  `NODE_OPTIONS`, `JAVA_TOOL_OPTIONS`, `PYTHONPATH`, `BASH_ENV`, and others) and invalid variable names.
+- `launch` refuses to set variables that change how programs load code (`PATH`, `LD_PRELOAD` and
+  other loader settings, `DYLD_*`, `NODE_OPTIONS`, `JAVA_TOOL_OPTIONS`, `PYTHONPATH`, `BASH_ENV`, and others)
+  and invalid variable names. Names such as `LD_API_KEY` are allowed.
 - `headers` refuses values containing CR/LF, so a secret can't inject extra headers.
 - `@argfile` expansion is disabled, so arguments like `@modelcontextprotocol/server-x` pass through
   unchanged.
@@ -227,8 +237,8 @@ config files only hold credential *names*.
   environment (for example `/proc/<pid>/environ` on Linux).
 - The MCP servers themselves: a server receives its secret and can do what it likes with it.
 - The migration backup until you delete it.
-- Secrets passed as command-line arguments in `args`. `inspect` and `migrate-secrets` flag them, but they
-  must be moved to environment variables by hand.
+- Secrets in `args` or in a server's `url`. `inspect` and `migrate-secrets` flag the common forms, but they
+  must be moved to environment variables or headers by hand.
 
 Windows Credential Manager limits a secret to 2560 bytes, and thurin applies the same limit everywhere.
 
