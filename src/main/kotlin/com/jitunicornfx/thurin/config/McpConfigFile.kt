@@ -5,6 +5,7 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
@@ -38,18 +39,7 @@ class McpConfigFile private constructor(
     val path: Path get() = target.path
     val kind: ConfigKind get() = target.kind
 
-    fun servers(): List<ServerRef> = buildList {
-        (root["mcpServers"] as? JsonObject)?.forEach { (name, entry) ->
-            if (entry is JsonObject) add(ServerRef(listOf("mcpServers"), name, entry))
-        }
-        if (kind == ConfigKind.CLAUDE_CODE) {
-            (root["projects"] as? JsonObject)?.forEach { (project, value) ->
-                ((value as? JsonObject)?.get("mcpServers") as? JsonObject)?.forEach { (name, entry) ->
-                    if (entry is JsonObject) add(ServerRef(listOf("projects", project, "mcpServers"), name, entry))
-                }
-            }
-        }
-    }
+    fun servers(): List<ServerRef> = serversIn(root, includeProjects = kind == ConfigKind.CLAUDE_CODE)
 
     /** Serializes [newRoot] in the same style (2-space indent, line endings, BOM) as the original. */
     fun render(newRoot: JsonObject): ByteArray {
@@ -74,10 +64,11 @@ class McpConfigFile private constructor(
             MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
         fun load(target: ConfigTarget): McpConfigFile {
-            val real = runCatching { target.path.toRealPath() }.getOrElse {
-                throw ThurinException("cannot read ${target.path}: ${it.message}")
+            val (real, bytes) = try {
+                target.path.toRealPath().let { it to Files.readAllBytes(it) }
+            } catch (e: IOException) {
+                throw ThurinException("cannot read ${target.path} (${e.javaClass.simpleName})")
             }
-            val bytes = Files.readAllBytes(real)
             val hadBom = bytes.size >= 3 && bytes[0] == BOM[0] && bytes[1] == BOM[1] && bytes[2] == BOM[2]
             val text = String(bytes, if (hadBom) 3 else 0, bytes.size - if (hadBom) 3 else 0, Charsets.UTF_8)
             val root = try {
@@ -87,6 +78,20 @@ class McpConfigFile private constructor(
                 throw ThurinException("${target.path} is not valid JSON")
             } ?: throw ThurinException("${target.path} does not contain a JSON object")
             return McpConfigFile(target, real, text, hadBom, sha256(bytes), root)
+        }
+    }
+}
+
+/** The MCP servers in a config: top level and, for `.claude.json`, per project. */
+fun serversIn(root: JsonObject, includeProjects: Boolean): List<ServerRef> = buildList {
+    (root["mcpServers"] as? JsonObject)?.forEach { (name, entry) ->
+        if (entry is JsonObject) add(ServerRef(listOf("mcpServers"), name, entry))
+    }
+    if (includeProjects) {
+        (root["projects"] as? JsonObject)?.forEach { (project, value) ->
+            ((value as? JsonObject)?.get("mcpServers") as? JsonObject)?.forEach { (name, entry) ->
+                if (entry is JsonObject) add(ServerRef(listOf("projects", project, "mcpServers"), name, entry))
+            }
         }
     }
 }

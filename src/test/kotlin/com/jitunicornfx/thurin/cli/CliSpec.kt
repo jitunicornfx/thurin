@@ -32,6 +32,27 @@ class CliSpec : FunSpec({
         r.stderr shouldContain "shell history"
     }
 
+    test("values starting with @ are taken literally, never read from a file") {
+        val file = newTempDir().resolve("argfile").also { it.writeText("from-file") }
+        for (value in listOf("@$file", "@s3cret")) {
+            val store = InMemoryCredentialStore()
+            thurinCli(testContext(store = store)).test(listOf("add", "x", value)).statusCode shouldBe 0
+            store.items.values.single() shouldBe value
+        }
+    }
+
+    test("inspect warns about secrets in arguments and urls") {
+        val home = newTempDir()
+        home.resolve(".claude.json").writeText(
+            """{"mcpServers":{"a":{"command":"npx","args":["--header","Authorization: Bearer s3cret"]},"b":{"type":"http","url":"https://h/?api_key=s3cret"}}}""",
+        )
+        val r = thurinCli(testContext(home = home)).test(listOf("inspect"))
+        r.statusCode shouldBe 1
+        r.stdout shouldContain "argument Authorization"
+        r.stdout shouldContain "secret (api_key)"
+        r.output shouldNotContain "s3cret"
+    }
+
     test("add reads from --stdin or the hidden prompt") {
         val store = InMemoryCredentialStore()
         thurinCli(testContext(store = store, stdin = "from-stdin\r\n")).test(listOf("add", "x", "--stdin")).statusCode shouldBe 0

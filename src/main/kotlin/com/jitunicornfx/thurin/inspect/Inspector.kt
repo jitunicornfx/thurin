@@ -8,11 +8,7 @@ import com.jitunicornfx.thurin.migrate.Wrapper
 import com.jitunicornfx.thurin.secrets.CredentialNames
 import com.jitunicornfx.thurin.secrets.SecretDetector
 import com.jitunicornfx.thurin.store.CredentialStore
-import java.nio.file.Files
 import java.nio.file.Path
-import kotlin.io.path.isDirectory
-import kotlin.io.path.listDirectoryEntries
-import kotlin.io.path.name
 
 enum class Severity { ERROR, WARNING }
 
@@ -57,7 +53,7 @@ class Inspector(private val storeProvider: () -> CredentialStore, private val ba
             }
         }
 
-        backupFiles().forEach {
+        BackupWriter.list(backupsDir).forEach {
             findings += Finding(
                 Severity.WARNING, it.toString(),
                 "migration backup contains plaintext secrets; delete it once the migrated servers work",
@@ -66,16 +62,15 @@ class Inspector(private val storeProvider: () -> CredentialStore, private val ba
         return findings
     }
 
-    fun backupFiles(): List<Path> =
-        if (!backupsDir.isDirectory()) emptyList()
-        else backupsDir.listDirectoryEntries().filter { Files.isRegularFile(it) && BackupWriter.FILE_PATTERN.matches(it.name) }.sorted()
-
     private fun inspectEntry(where: String, server: ServerRef): List<Finding> {
         val e = server.entry
         val out = mutableListOf<Finding>()
         if (McpEntry.isHttp(e)) {
             McpEntry.headers(e).filter { (k, v) -> SecretDetector.isSecret(k, v) }.keys.forEach {
                 out += Finding(Severity.ERROR, where, "header '$it' holds a plaintext credential not wrapped by thurin")
+            }
+            McpEntry.url(e)?.let(SecretDetector::secretLookingUrlParts)?.forEach {
+                out += Finding(Severity.WARNING, where, "the url appears to contain a secret ($it)")
             }
             McpEntry.headersHelper(e)?.let { helper ->
                 val spec = Wrapper.parseHeadersHelper(helper)

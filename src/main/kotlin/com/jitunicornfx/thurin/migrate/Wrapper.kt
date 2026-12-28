@@ -17,6 +17,7 @@ data class HeadersSpec(val thurinPath: String, val headers: List<Pair<String, St
  */
 object Wrapper {
     const val UNHIDE = "--unhide"
+    private val SAFE_HEADER = Regex("^[A-Za-z0-9_-]{1,128}$")
     private val PLACEHOLDER = Regex("""\{\{([^{}]+)\}\}""")
 
     fun isThurinCommand(command: String?): Boolean {
@@ -27,6 +28,10 @@ object Wrapper {
 
     fun isWrappedStdio(entry: JsonObject): Boolean =
         isThurinCommand(McpEntry.command(entry)) && McpEntry.args(entry).firstOrNull() == "launch"
+
+    /** True for any entry thurin runs or supplies headers for. */
+    fun isWrapped(entry: JsonObject): Boolean =
+        isWrappedStdio(entry) || McpEntry.headersHelper(entry)?.let(::parseHeadersHelper) != null
 
     /** Parses `launch [--unhide VAR=cred]... -- target...`, or returns null if malformed. */
     fun parseLaunchArgs(args: List<String>): LaunchSpec? {
@@ -108,15 +113,25 @@ object Wrapper {
     /**
      * Builds the `headersHelper` shell command. Claude Code runs it through a shell, so the path
      * uses forward slashes (valid for both cmd.exe and POSIX shells) and every token is double-quoted.
-     * Header names and credential names are validated, so they never contain quotes.
+     * Anything a shell would still interpret inside double quotes is refused.
      */
     fun headersHelperCommand(thurinPath: String, headers: List<Pair<String, String>>): String {
         val path = thurinPath.replace('\\', '/')
+        require(canRender(HeadersSpec(path, headers))) { "unsafe character in the headersHelper command" }
         return buildString {
             append('"').append(path).append('"').append(" headers")
             headers.forEach { (name, template) -> append(" --header \"").append(name).append('=').append(template).append('"') }
         }
     }
+
+    /** True when [spec] can be written as a shell command without anything being expanded. */
+    fun canRender(spec: HeadersSpec): Boolean =
+        isQuotable(spec.thurinPath.replace('\\', '/')) && spec.headers.all { (name, template) -> isSafeHeaderName(name) && isQuotable(template) }
+
+    fun isSafeHeaderName(name: String): Boolean = SAFE_HEADER.matches(name)
+
+    /** No character that cmd.exe or a POSIX shell treats specially inside double quotes. */
+    fun isQuotable(text: String): Boolean = text.none { it in "\"$`\\%!" || it.isISOControl() }
 
     /** Parses a helper produced by [headersHelperCommand]; null if it isn't a thurin helper. */
     fun parseHeadersHelper(command: String): HeadersSpec? {

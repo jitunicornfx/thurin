@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "com.jitunicornfx"
-version = "0.1.1"
+version = "0.2.0"
 
 repositories {
     mavenCentral()
@@ -25,7 +25,7 @@ dependencies {
 }
 
 // Bake the version into the binary so the release check can compare against it.
-val generateBuildInfo by tasks.registering {
+val generateBuildInfo = tasks.register("generateBuildInfo") {
     val outDir = layout.buildDirectory.dir("generated/buildinfo")
     val ver = project.version.toString()
     inputs.property("version", ver)
@@ -73,13 +73,15 @@ graalvmNative {
             mainClass.set("com.jitunicornfx.thurin.MainKt")
             buildArgs.addAll(
                 "--no-fallback",
-                "--install-exit-handlers",
                 "--enable-https",
                 "--enable-native-access=ALL-UNNAMED",
                 "-H:+UnlockExperimentalVMOptions",
                 "-H:+ForeignAPISupport",
                 "-H:-UnlockExperimentalVMOptions",
-                "-R:MaxHeapSize=64m",
+                // Run on any x86-64 / arm64 CPU, not just recent ones.
+                "-march=compatibility",
+                // A ceiling, not a reservation: .claude.json can grow to tens of megabytes.
+                "-R:MaxHeapSize=512m",
             )
         }
     }

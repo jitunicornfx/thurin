@@ -93,7 +93,7 @@ class LaunchSpec : FunSpec({
         bin.resolve("fake.cmd").writeText("@echo off\r\necho hi\r\n")
         val runner = ChildProcessRunner()
         val ctx = testContext(env = mapOf("PATH" to bin.toString(), "PATHEXT" to ".EXE;.CMD"), childRunner = runner)
-        val r = thurinCli(ctx).test(listOf("launch", "--", "fake", "a&calc"))
+        val r = thurinCli(ctx).test(listOf("launch", "--", "fake", "%PATH%"))
         r.statusCode shouldBe 1
         r.stderr shouldContain "metacharacter"
     }

@@ -2,7 +2,7 @@ package com.jitunicornfx.thurin.config
 
 import com.jitunicornfx.thurin.Os
 import com.jitunicornfx.thurin.ThurinContext
-import java.nio.file.Files
+import com.jitunicornfx.thurin.ThurinException
 import java.nio.file.Path
 import kotlin.io.path.Path
 import kotlin.io.path.isDirectory
@@ -59,7 +59,7 @@ class ConfigLocator(private val ctx: ThurinContext) {
         val code = claudeOverride?.let { listOf(it) } ?: claudeCodeCandidates()
         val desktop = desktopOverride?.let { listOf(it) } ?: claudeDesktopCandidates()
         listOfNotNull(claudeOverride, desktopOverride).forEach {
-            if (!it.isRegularFile()) throw com.jitunicornfx.thurin.ThurinException("config file not found: $it")
+            if (!it.isRegularFile()) throw ThurinException("config file not found: $it")
         }
         val seen = mutableSetOf<Path>()
         return (code.map { ConfigTarget(it, ConfigKind.CLAUDE_CODE) } + desktop.map { ConfigTarget(it, ConfigKind.CLAUDE_DESKTOP) })
@@ -68,8 +68,4 @@ class ConfigLocator(private val ctx: ThurinContext) {
     }
 
     private fun realPath(p: Path): Path = runCatching { p.toRealPath() }.getOrDefault(p.toAbsolutePath().normalize())
-
-    companion object {
-        fun exists(p: Path) = Files.isRegularFile(p)
-    }
 }
